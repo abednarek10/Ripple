@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { RippleMark } from "@/components/Logo";
 import { TopBar } from "@/components/TopBar";
 import { api, ErrorNote } from "@/components/ui";
+import { Feedback } from "@/components/Feedback";
 
 type Msg = { id: number; role: "user" | "assistant"; content: string };
 const STARTERS = ["Help me find an angle on something I saved this week", "What do I keep talking about?", "Turn my last memo into 5 tweets", "I don't feel like posting today"];
@@ -47,8 +48,9 @@ export function ChatClient({ initial }: { initial: Msg[] }) {
           </div>
         )}
         {msgs.map((m) => (
-          <div key={m.id} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+          <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
             <p className={`max-w-[80%] whitespace-pre-wrap rounded-3xl px-4 py-2.5 text-[15px] leading-snug ${m.role === "user" ? "bg-brand text-white" : "bg-soft"}`}>{m.content}</p>
+            {m.role === "assistant" && <div className="mt-1 pl-3"><Feedback type="chat_reply" id={m.id} text={m.content} label="" /></div>}
           </div>
         ))}
         {busy && <p className="w-fit rounded-3xl bg-soft px-4 py-2.5 text-[15px] text-muted">…</p>}

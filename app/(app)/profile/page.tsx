@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { NEWSLETTER, PILLARS } from "@/lib/playbook";
 import { prettyDate, weekDates } from "@/lib/time";
 import { BrandProfileView } from "./BrandProfileView";
+import { getCoachLetters, listLessons } from "@/lib/learning";
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ tab?: string; pillar?: string }> }) {
   const { tab = "grid", pillar } = await searchParams;
@@ -115,8 +116,43 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
         </div>
       )}
 
+      {tab === "you" && <Growth />}
       {tab === "you" && <BrandProfileView profile={profile} versions={versions} />}
     </>
+  );
+}
+
+async function Growth() {
+  const [letters, lessons] = await Promise.all([getCoachLetters(2), listLessons()]);
+  const [cur, prev] = letters;
+  const before = new Map(prev?.letter.skills.map((s) => [s.skill, s.score]) ?? []);
+  return (
+    <div className="space-y-3 border-b border-line px-4 py-4">
+      <div className="flex items-center justify-between">
+        <p className="text-[15px] font-semibold">How you&apos;re growing</p>
+        <Link href="/activity?tab=coach" className="text-[13px] font-semibold text-brand">Coach letters</Link>
+      </div>
+      {cur ? (
+        <div className="grid grid-cols-3 gap-1.5">
+          {cur.letter.skills.map((s) => {
+            const d = before.has(s.skill) ? s.score - before.get(s.skill)! : 0;
+            return (
+              <div key={s.skill} className="rounded-xl bg-soft p-2 text-center">
+                <div className="mx-auto mb-1 h-1.5 w-full overflow-hidden rounded-full bg-white"><div className="ring-story h-full" style={{ width: `${s.score * 10}%` }} /></div>
+                <p className="text-[16px] font-bold">{s.score}{d !== 0 && <span className={`ml-1 text-[11px] ${d > 0 ? "text-green-600" : "text-red-500"}`}>{d > 0 ? `▲${d}` : `▼${-d}`}</span>}</p>
+                <p className="text-[11px] text-muted">{s.skill}</p>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-[13px] text-muted">Your first coach letter arrives Sunday with scores for consistency, hooks, specificity, conviction, storytelling and range.</p>
+      )}
+      <Link href="/activity?tab=learned" className="flex items-center justify-between rounded-xl border border-line p-3 text-[14px]">
+        <span><b>{lessons.length}</b> things Ripple has learned about you</span>
+        <span className="text-brand">Review →</span>
+      </Link>
+    </div>
   );
 }
 

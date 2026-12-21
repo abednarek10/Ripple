@@ -3,7 +3,9 @@ import { Star, Trash2, WandSparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
-import { api, Button, Chip, CopyButton, ErrorNote, xIntent } from "@/components/ui";
+import { api, Button, Chip, CopyButton, ErrorNote } from "@/components/ui";
+import { Feedback } from "@/components/Feedback";
+import { PostLink } from "@/components/PostLink";
 import type { Capture } from "@/lib/data";
 import type { MemoResult, ScreenshotAnalysis } from "@/lib/ai";
 import { PILLARS } from "@/lib/playbook";
@@ -102,6 +104,7 @@ export function CaptureDetail({ initial, handle }: { initial: Capture; handle: s
               <ul className="space-y-2">
                 {shot.angles.map((a, i) => <li key={i} className="rounded-lg bg-soft p-2.5">{a}</li>)}
               </ul>
+              <div className="mt-2"><Feedback type="screenshot_angles" id={c.id} text={shot.angles.join("\n")} label="Good angles?" /></div>
             </div>
             {shot.extracted_text && (
               <details>
@@ -134,6 +137,7 @@ export function CaptureDetail({ initial, handle }: { initial: Capture; handle: s
             <div className="rounded-2xl bg-gradient-to-br from-[#eef0ff] via-[#f6efff] to-[#fff0f3] p-4">
               <p className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-muted">Ripple</p>
               <p className="leading-snug">{memo.mirror}</p>
+              <div className="mt-2"><Feedback type="memo_reflection" id={c.id} text={memo.mirror} label="Did I get you right?" /></div>
             </div>
             <div>
               <p className="mb-1 font-semibold">Ideas</p>
@@ -143,7 +147,7 @@ export function CaptureDetail({ initial, handle }: { initial: Capture; handle: s
                     <span className="mr-1 text-[11px] font-semibold uppercase text-brand">{i.format}</span> {i.text}
                     {/tweet|x\b|take/i.test(i.format) && (
                       <div className="mt-2 flex gap-2">
-                        <a href={xIntent(i.text)} target="_blank" rel="noreferrer" className="rounded-lg bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">Post on X</a>
+                        <PostLink text={i.text} source="memo" className="rounded-lg bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">Post on X</PostLink>
                         <CopyButton text={i.text} className="h-8 text-[12px]" />
                       </div>
                     )}

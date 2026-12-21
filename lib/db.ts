@@ -62,6 +62,47 @@ const SCHEMA = [
     primary key (day, slot)
   )`,
   `create table if not exists messages (id serial primary key, role text not null, content text not null, created_at timestamptz not null default now())`,
+  // ---- The learning loop ----
+  // Lessons: what Ripple has learned about your voice, preferences and habits. Injected into every prompt.
+  `create table if not exists lessons (
+    id serial primary key,
+    text text not null,
+    kind text not null default 'preference',
+    source text,
+    weight int not null default 1,
+    active boolean not null default true,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`,
+  // Feedback: your ratings, reasons and edits on anything Ripple made.
+  `create table if not exists feedback (
+    id serial primary key,
+    target_type text not null,
+    target_id text,
+    rating int,
+    reason text,
+    original text,
+    edited text,
+    created_at timestamptz not null default now()
+  )`,
+  // Events: what you actually do, for spotting patterns.
+  `create table if not exists events (id serial primary key, type text not null, data jsonb, created_at timestamptz not null default now())`,
+  `create index if not exists events_type_time on events (type, created_at desc)`,
+  // Suggestions: Ripple's proactive nudges, ideas and challenges, and how you responded.
+  `create table if not exists suggestions (
+    id serial primary key,
+    kind text not null,
+    title text not null,
+    body text not null,
+    action_url text,
+    status text not null default 'new',
+    response text,
+    created_at timestamptz not null default now(),
+    responded_at timestamptz
+  )`,
+  // Weekly coach letters, including skill scores over time.
+  `create table if not exists coach_letters (week_key text primary key, letter jsonb not null, created_at timestamptz not null default now())`,
+  `alter table issues add column if not exists originals jsonb`,
 ];
 
 export async function db() {

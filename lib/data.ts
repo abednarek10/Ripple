@@ -29,6 +29,8 @@ export type Issue = {
   newsletter: Newsletter | null;
   pieces: Pieces | null;
   scheduled: Record<string, unknown> | null;
+  /** What Ripple last learned from for each draft (starts as its own version), so edits teach it once. */
+  originals?: { newsletter?: Newsletter; pieces?: Pieces } | null;
   brief?: WeeklyBrief | null;
 };
 
@@ -131,7 +133,7 @@ export async function getIssue(week: string): Promise<Issue> {
   const sql = await db();
   const rows = await sql`select * from issues where week_key = ${week}`;
   const brief = await getSetting<WeeklyBrief | null>(`brief:${week}`, null);
-  return rows.length ? { ...(rows[0] as Issue), brief } : { week_key: week, main_idea: null, newsletter: null, pieces: null, scheduled: null, brief };
+  return rows.length ? { ...(rows[0] as Issue), brief } : { week_key: week, main_idea: null, newsletter: null, pieces: null, scheduled: null, originals: null, brief };
 }
 
 export async function saveIssue(week: string, patch: Partial<Omit<Issue, "week_key" | "brief">>) {
@@ -139,11 +141,12 @@ export async function saveIssue(week: string, patch: Partial<Omit<Issue, "week_k
   const cur = await getIssue(week);
   const n = { ...cur, ...patch };
   await sql`
-    insert into issues (week_key, main_idea, newsletter, pieces, scheduled, updated_at)
+    insert into issues (week_key, main_idea, newsletter, pieces, scheduled, originals, updated_at)
     values (${week}, ${n.main_idea}, ${n.newsletter ? JSON.stringify(n.newsletter) : null}::jsonb,
-            ${n.pieces ? JSON.stringify(n.pieces) : null}::jsonb, ${n.scheduled ? JSON.stringify(n.scheduled) : null}::jsonb, now())
+            ${n.pieces ? JSON.stringify(n.pieces) : null}::jsonb, ${n.scheduled ? JSON.stringify(n.scheduled) : null}::jsonb,
+            ${n.originals ? JSON.stringify(n.originals) : null}::jsonb, now())
     on conflict (week_key) do update set main_idea = excluded.main_idea, newsletter = excluded.newsletter,
-      pieces = excluded.pieces, scheduled = excluded.scheduled, updated_at = now()`;
+      pieces = excluded.pieces, scheduled = excluded.scheduled, originals = excluded.originals, updated_at = now()`;
   return getIssue(week);
 }
 

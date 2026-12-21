@@ -1,5 +1,6 @@
 import { dailyQuestion } from "./ai";
-import { getProfile, recentMaterial } from "./data";
+import { getPersona } from "./learning";
+import { recentMaterial } from "./data";
 import { db } from "./db";
 import { chicagoNow, PROMPT_SLOTS, type Slot } from "./time";
 
@@ -24,7 +25,7 @@ export async function ensurePrompt(day: string, slot: Slot) {
     const sql = await db();
     const past = await sql`select question from daily_prompts order by day desc limit 10`;
     const recent = (await recentMaterial(10)) + "\n\nRecent prompts (don't repeat):\n" + past.map((p) => `- ${p.question}`).join("\n");
-    question = (await dailyQuestion(await getProfile(), recent, slot)).question;
+    question = (await dailyQuestion(await getPersona(true), recent, slot)).question;
   } catch (e) {
     console.error("Prompt generation failed, using fallback", e);
   }

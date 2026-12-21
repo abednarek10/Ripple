@@ -1,5 +1,6 @@
 import { evergreenTweets } from "@/lib/ai";
-import { getProfile, listEvergreen, recentMaterial } from "@/lib/data";
+import { getPersona } from "@/lib/learning";
+import { listEvergreen, recentMaterial } from "@/lib/data";
 import { db } from "@/lib/db";
 import { fail, ok, route } from "@/lib/http";
 
@@ -12,7 +13,7 @@ export const POST = route(async (req: Request) => {
   const b = (await req.json()) as { generate?: number; body?: string; id?: number; used?: boolean; delete?: boolean };
   const sql = await db();
   if (b.generate) {
-    const { tweets } = await evergreenTweets(await getProfile(), await recentMaterial(20), Math.min(b.generate, 10));
+    const { tweets } = await evergreenTweets(await getPersona(true), await recentMaterial(20), Math.min(b.generate, 10));
     for (const t of tweets) await sql`insert into evergreen (body) values (${t})`;
   } else if (b.body?.trim()) {
     await sql`insert into evergreen (body) values (${b.body.trim()})`;

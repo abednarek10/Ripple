@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, Button, CopyButton, xIntent } from "./ui";
+import { PostLink } from "./PostLink";
+import { api, Button, CopyButton } from "./ui";
 
 type Suggestion = { text: string; source: string; thread?: boolean; evergreenId?: number } | null;
 
@@ -24,9 +25,9 @@ export function TodayPost({ suggestion }: { suggestion: Suggestion }) {
       <p className="mt-2 whitespace-pre-wrap text-[15px] leading-snug">{suggestion.text}</p>
       <div className="mt-3 flex flex-wrap gap-2">
         {!suggestion.thread && (
-          <a href={xIntent(suggestion.text)} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg bg-ink px-4 text-[14px] font-semibold text-white">
+          <PostLink text={suggestion.text} source="today" className="inline-flex h-9 items-center rounded-lg bg-ink px-4 text-[14px] font-semibold text-white">
             Post on X
-          </a>
+          </PostLink>
         )}
         <CopyButton text={suggestion.text} />
         {suggestion.evergreenId && (

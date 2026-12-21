@@ -12,6 +12,23 @@ A personal accountability and companionship app for a 60-day daily posting strea
 - **Streak.** A 60-day calendar you mark off yourself, checkpoint reviews on days 14, 30, 45 and 60, and an evergreen buffer of spare tweets for bad weeks. Home shows today's post.
 - **Talk to Ripple** (paper-plane icon): a direct-message chat that knows your profile and recent material.
 
+## How Ripple learns (the two-way loop)
+
+Ripple keeps a set of **lessons** about you: your voice, preferences, things to avoid, habits and goals. Every prompt it writes gets those lessons plus your brand profile and a summary of your recent behavior. Lessons override the generic copywriting heuristics.
+
+**What it learns from**
+- **Your edits.** When you change a draft, newsletter or cut piece, Ripple compares it with what it wrote and pulls out what you changed.
+- **Ratings.** Thumbs up/down (with a reason) on briefs, drafts, reflections, prompts, reviews and chat replies.
+- **What you do.** It tracks when you capture, which pillars you neglect, which suggestions you act on or dismiss, and what you post.
+- **What you tell it.** Type into *Activity → Learned → Teach Ripple*, or tell it in chat.
+
+**How it pushes back**
+- **For you:** every morning it writes 3 suggestions (a post, a prompt, a nudge, a stretch or an idea), each with a "why now". Doing or dismissing one teaches it too.
+- **Coach:** every Sunday it writes a letter. The letter says what it learned and what you won, where you're coasting, and what it will change, then scores you 1–10 on six skills against last week. It sets a challenge and ends with one question to answer by memo.
+- **Push me:** ask for a blunt critique of any draft, including a stronger hook.
+
+**You stay in control:** *Activity → Learned* lists every lesson and where it came from. Edit one, mark it *Wrong* (retire it) or delete it. Corrections are lessons too.
+
 ## Deploy on Vercel
 
 1. **Import the repo** in Vercel (New Project → this GitHub repo). Framework: Next.js. No build settings to change.

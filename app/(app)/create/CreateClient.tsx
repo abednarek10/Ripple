@@ -3,7 +3,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
-import { api, Button, CopyButton, ErrorNote, linkedInIntent, xIntent } from "@/components/ui";
+import { api, Button, CopyButton, ErrorNote } from "@/components/ui";
+import { Critique } from "@/components/Critique";
+import { Feedback } from "@/components/Feedback";
+import { PostLink } from "@/components/PostLink";
 import type { Capture, Issue } from "@/lib/data";
 import type { Newsletter, Pieces } from "@/lib/ai";
 import { NEWSLETTER, PILLARS, pillarName } from "@/lib/playbook";
@@ -111,6 +114,7 @@ function Process({ week, issue, setIssue, captures, onNext }: P & { captures: Ca
                 <p className="text-[13px] text-muted">{o.pitch}</p>
               </button>
             ))}
+            <Feedback type="weekly_brief" id={week} text={brief.main_idea_options.map((o) => o.title).join("\n")} label="Did I read your week right?" />
           </div>
           {brief.cut_ids.length > 0 && (
             <div>
@@ -153,7 +157,13 @@ function Write({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [learned, setLearned] = useState(false);
   const words = n ? md(n).split(/\s+/).length : 0;
+  const saveDraft = async () => {
+    const i = await api<Issue & { learning?: boolean }>(`/api/week/${week}`, { method: "PUT", json: { newsletter: n } });
+    setIssue(i);
+    if (i.learning) setLearned(true);
+  };
 
   return (
     <div className="space-y-4 px-4 py-4">
@@ -200,7 +210,7 @@ function Write({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
               loading={saving}
               onClick={async () => {
                 setSaving(true);
-                setIssue(await api<Issue>(`/api/week/${week}`, { method: "PUT", json: { newsletter: n } }));
+                await saveDraft();
                 setSaving(false);
               }}
             >
@@ -210,13 +220,16 @@ function Write({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
               variant="primary"
               full
               onClick={async () => {
-                setIssue(await api<Issue>(`/api/week/${week}`, { method: "PUT", json: { newsletter: n } }));
+                await saveDraft();
                 onNext();
               }}
             >
               Cut it up →
             </Button>
           </div>
+          {learned && <p className="text-[12px] text-brand">Ripple noticed your edits and is learning from them.</p>}
+          <Feedback type="newsletter_draft" id={week} text={md(n).slice(0, 4000)} label="Does this sound like you?" />
+          <Critique kind="newsletter" text={`Subject: ${n.subject}\n\n${md(n)}`} />
         </>
       )}
     </div>
@@ -248,7 +261,7 @@ function Tweet({ text, onChange }: { text: string; onChange: (v: string) => void
       <div className="mt-1 flex items-center gap-2">
         <span className={`flex-1 text-[12px] ${over ? "font-semibold text-red-600" : "text-muted"}`}>{text.length}/280</span>
         <CopyButton text={text} className="h-7 px-2 text-[12px]" />
-        <a href={xIntent(text)} target="_blank" rel="noreferrer" className="rounded-lg bg-ink px-2.5 py-1 text-[12px] font-semibold text-white">Post</a>
+        <PostLink text={text} source="weekly" className="rounded-lg bg-ink px-2.5 py-1 text-[12px] font-semibold text-white">Post</PostLink>
       </div>
     </div>
   );
@@ -259,9 +272,12 @@ function Cut({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [learned, setLearned] = useState(false);
   const save = async () => {
     setSaving(true);
-    setIssue(await api<Issue>(`/api/week/${week}`, { method: "PUT", json: { pieces: p } }));
+    const i = await api<Issue & { learning?: boolean }>(`/api/week/${week}`, { method: "PUT", json: { pieces: p } });
+    setIssue(i);
+    if (i.learning) setLearned(true);
     setSaving(false);
   };
   const H = ({ children }: { children: React.ReactNode }) => <h3 className="pt-2 text-[16px] font-bold">{children}</h3>;
@@ -298,6 +314,7 @@ function Cut({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
           <H>X · the thread</H>
           {p.x_thread.map((t, i) => <Tweet key={i} text={t} onChange={(v) => setP({ ...p, x_thread: p.x_thread.map((x, k) => (k === i ? v : x)) })} />)}
           <CopyButton text={p.x_thread.join("\n\n")} label="Copy whole thread" />
+          <Critique kind="X thread" text={p.x_thread.join("\n\n")} />
           <H>X · single takes</H>
           {p.x_singles.map((t, i) => <Tweet key={i} text={t} onChange={(v) => setP({ ...p, x_singles: p.x_singles.map((x, k) => (k === i ? v : x)) })} />)}
           <H>X · question</H>
@@ -309,8 +326,9 @@ function Cut({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
           <textarea value={p.linkedin} onChange={(e) => setP({ ...p, linkedin: e.target.value })} className="min-h-[160px] w-full rounded-xl border border-line p-3 text-[14px] outline-none" />
           <div className="flex gap-2">
             <CopyButton text={p.linkedin} />
-            <a href={linkedInIntent(p.linkedin)} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg bg-[#0a66c2] px-4 text-[14px] font-semibold text-white">Open LinkedIn</a>
+            <PostLink to="linkedin" text={p.linkedin} source="weekly" className="inline-flex h-9 items-center rounded-lg bg-[#0a66c2] px-4 text-[14px] font-semibold text-white">Open LinkedIn</PostLink>
           </div>
+          <Critique kind="LinkedIn post" text={p.linkedin} />
 
           <H>YouTube</H>
           <p className="text-[13px] font-semibold text-muted">Title options</p>
@@ -334,6 +352,8 @@ function Cut({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
             <CopyButton text={p.instagram.caption} label="Copy caption" />
           </div>
 
+          <Feedback type="weekly_pieces" id={week} text={[...p.x_thread, ...p.x_singles, p.linkedin].join("\n").slice(0, 4000)} label="Do these sound like you?" />
+          {learned && <p className="text-[12px] text-brand">Ripple noticed your edits and is learning from them.</p>}
           <div className="sticky bottom-16 flex gap-2 bg-white py-2">
             <Button full loading={saving} onClick={save}>Save edits</Button>
             <Button variant="primary" full onClick={async () => { await save(); onNext(); }}>Ship it →</Button>
@@ -390,7 +410,7 @@ function Ship({ week, issue, setIssue, integrations }: P & { integrations: { typ
             <a href="https://typefully.com" target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg bg-soft px-4 text-[14px] font-semibold">Open Typefully</a>
           </Row>
           <Row title="LinkedIn">
-            <a href={linkedInIntent(p.linkedin)} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg bg-[#0a66c2] px-4 text-[14px] font-semibold text-white">Post on LinkedIn</a>
+            <PostLink to="linkedin" text={p.linkedin} source="weekly" className="inline-flex h-9 items-center rounded-lg bg-[#0a66c2] px-4 text-[14px] font-semibold text-white">Post on LinkedIn</PostLink>
             <CopyButton text={p.linkedin} />
           </Row>
           <Row title="YouTube · film Monday or Tuesday">

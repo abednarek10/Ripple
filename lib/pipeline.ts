@@ -1,4 +1,5 @@
 import { analyzeScreenshot, processMemo, updateProfile } from "./ai";
+import { getPersona, track } from "./learning";
 import { captureText, getCapture, getProfile, insertCapture, saveProfile, updateCapture, type Capture } from "./data";
 import { db } from "./db";
 import { transcribe } from "./integrations/transcribe";
@@ -6,13 +7,14 @@ import { today } from "./time";
 
 export async function ingestScreenshot(imageUrl: string) {
   const cap = await insertCapture({ kind: "screenshot", image_url: imageUrl });
+  await track("capture", { kind: "screenshot" });
   return analyzeCapture(cap);
 }
 
 export async function analyzeCapture(cap: Capture) {
   if (cap.kind !== "screenshot" || !cap.image_url) return cap;
   try {
-    const analysis = await analyzeScreenshot(cap.image_url, await getProfile());
+    const analysis = await analyzeScreenshot(cap.image_url, await getPersona());
     return (await updateCapture(cap.id, { analysis, pillar: cap.pillar ?? analysis.pillar, tags: cap.tags.length ? cap.tags : analysis.tags })) ?? cap;
   } catch (e) {
     console.error("Screenshot analysis failed", e);
@@ -26,7 +28,7 @@ export async function ingestVoice(opts: { audio: Blob; filename: string; audioUr
 }
 
 export async function ingestText(opts: { kind: "voice" | "note"; text: string; audioUrl?: string; prompt: string | null; slot?: string | null }) {
-  const profile = await getProfile();
+  const profile = await getPersona();
   let result = null;
   try {
     result = await processMemo(opts.text, opts.prompt, profile);
@@ -43,6 +45,7 @@ export async function ingestText(opts: { kind: "voice" | "note"; text: string; a
     tags: result?.tags ?? [],
     analysis: result,
   });
+  await track("capture", { kind: opts.kind, slot: opts.slot ?? null, prompted: !!opts.prompt });
   if (opts.slot) {
     const sql = await db();
     await sql`update daily_prompts set answered_capture = ${cap.id} where day = ${today()} and slot = ${opts.slot}`;

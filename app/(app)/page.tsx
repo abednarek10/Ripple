@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, Flame, Heart, Inbox, Mic, Repeat2, Send, Sun, Sunset } from "lucide-react";
+import { BookOpen, Flame, Heart, Inbox, Mic, Repeat2, Rocket, Send, Sun, Sunset } from "lucide-react";
 import { CaptureCard } from "@/components/CaptureCard";
 import { Wordmark } from "@/components/Logo";
 import { MarkToday } from "@/components/MarkToday";
@@ -8,18 +8,25 @@ import { getIssue, getMe, listCaptures, listEvergreen, STREAK_LENGTH, streakStat
 import { getPrompt } from "@/lib/prompts";
 import { chicagoNow, PROMPT_SLOTS, weekKey } from "@/lib/time";
 import { TodayPost } from "@/components/TodayPost";
+import { SuggestionList } from "@/components/Suggestions";
+import { getCoachLetters, listSuggestions } from "@/lib/learning";
 
 export default async function Home() {
   const now = chicagoNow();
   const week = weekKey(now.date);
-  const [me, streak, captures, issue, evergreen, prompts] = await Promise.all([
+  const [me, streak, captures, issue, evergreen, prompts, suggestions, letters] = await Promise.all([
     getMe(),
     streakState(),
     listCaptures({ limit: 15 }),
     getIssue(week),
     listEvergreen(),
     Promise.all(PROMPT_SLOTS.map((s) => getPrompt(now.date, s.slot))),
+    listSuggestions("new", 6),
+    getCoachLetters(1),
   ]);
+  const challenge = suggestions.find((s) => s.kind === "stretch");
+  const forYou = suggestions.filter((s) => s.kind !== "stretch").slice(0, 3);
+  const freshLetter = letters[0]?.week_key === week;
   const inboxCount = captures.filter((c) => c.week_key === week && c.kind === "screenshot" && !c.why).length;
 
   // Seven tweets a week, one per day: Monday gets the thread, then the singles, the question and the reaction.
@@ -36,7 +43,7 @@ export default async function Home() {
         <div className="flex h-14 items-center justify-between px-4">
           <Wordmark />
           <div className="flex items-center gap-5">
-            <Link href="/streak" aria-label="Streak"><Heart size={26} strokeWidth={1.8} /></Link>
+            <Link href="/activity" aria-label="Activity" className="relative"><Heart size={26} strokeWidth={1.8} />{suggestions.length > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500" />}</Link>
             <Link href="/chat" aria-label="Talk to Ripple"><Send size={25} strokeWidth={1.8} /></Link>
           </div>
         </div>
@@ -55,6 +62,7 @@ export default async function Home() {
         <Story href="/inbox" label={`Inbox${inboxCount ? ` · ${inboxCount}` : ""}`} seen={!inboxCount}><Inbox size={28} /></Story>
         <Story href="/create" label="This week" seen={!!issue.pieces}><Repeat2 size={28} /></Story>
         <Story href="/streak" label={`Day ${Math.max(streak.dayNum, 0)}`} seen={streak.doneToday}><Flame size={30} className="text-orange-500" /></Story>
+        <Story href="/activity?tab=coach" label="Coach" seen={!freshLetter}><Rocket size={28} className="text-rose-500" /></Story>
         <Story href="/playbook" label="Playbook" seen><BookOpen size={26} /></Story>
       </div>
 
@@ -75,6 +83,23 @@ export default async function Home() {
       </section>
 
       <TodayPost suggestion={suggestion} />
+
+      {challenge && (
+        <Link href="/activity" className="mx-3 mb-4 block rounded-2xl border-2 border-rose-200 p-4">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-rose-600">Your challenge{challenge.status === "accepted" ? " · accepted" : ""}</p>
+          <p className="text-[15px] font-semibold">{challenge.title}</p>
+        </Link>
+      )}
+
+      {forYou.length > 0 && (
+        <section className="mx-3 mb-4">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-[15px] font-semibold">Ripple suggests</p>
+            <Link href="/activity" className="text-[13px] font-semibold text-brand">See all</Link>
+          </div>
+          <SuggestionList initial={forYou} compact />
+        </section>
+      )}
 
       {PROMPT_SLOTS.map((s, i) => {
         const pr = prompts[i];

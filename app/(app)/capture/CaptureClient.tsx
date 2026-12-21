@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { TopBar } from "@/components/TopBar";
 import { api, Button, Chip, ErrorNote } from "@/components/ui";
+import { Feedback } from "@/components/Feedback";
 import type { Capture } from "@/lib/data";
 import type { MemoResult } from "@/lib/ai";
 
@@ -24,7 +25,7 @@ export function CaptureClient() {
         <Chip active={mode === "screenshots"} onClick={() => setMode("screenshots")}>Screenshots</Chip>
         <Chip active={mode === "note"} onClick={() => setMode("note")}>Quick note</Chip>
       </div>
-      {mode === "voice" && <Voice slot={slot} />}
+      {mode === "voice" && <Voice slot={slot} override={params.get("q")} />}
       {mode === "screenshots" && <Screenshots />}
       {mode === "note" && <Note />}
     </>
@@ -52,6 +53,7 @@ function Result({ cap }: { cap: Capture }) {
           <div className="rounded-2xl bg-gradient-to-br from-[#eef0ff] via-[#f6efff] to-[#fff0f3] p-4">
             <p className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-muted">Ripple</p>
             <p className="text-[15px] leading-snug">{a.mirror}</p>
+            <div className="mt-2"><Feedback type="memo_reflection" id={cap.id} text={a.mirror} label="Did I get you right?" /></div>
           </div>
           <div>
             <p className="mb-1 text-[13px] font-semibold text-muted">Best line</p>
@@ -66,6 +68,7 @@ function Result({ cap }: { cap: Capture }) {
                 </li>
               ))}
             </ul>
+            <div className="mt-2"><Feedback type="memo_ideas" id={cap.id} text={a.ideas.map((i) => i.text).join("\n")} label="Useful ideas?" /></div>
           </div>
         </>
       ) : (
@@ -79,8 +82,10 @@ function Result({ cap }: { cap: Capture }) {
   );
 }
 
-function Voice({ slot }: { slot: string | null }) {
-  const { prompt, loading } = usePrompt(slot);
+function Voice({ slot, override }: { slot: string | null; override: string | null }) {
+  const fetched = usePrompt(override ? "__none__" : slot);
+  const prompt: Prompt | null = override ? { slot: "", question: override, answered_capture: null } : fetched.prompt;
+  const loading = !override && fetched.loading;
   const [state, setState] = useState<"idle" | "recording" | "processing" | "done">("idle");
   const [secs, setSecs] = useState(0);
   const [err, setErr] = useState<string | null>(null);
@@ -121,7 +126,7 @@ function Voice({ slot }: { slot: string | null }) {
     try {
       const ext = audio.type.includes("mp4") ? "m4a" : "webm";
       const blob = await upload(`memos/memo.${ext}`, audio, { access: "public", handleUploadUrl: "/api/upload", contentType: audio.type.split(";")[0] });
-      const c = await api<Capture>("/api/voice", { method: "POST", json: { audioUrl: blob.url, prompt: prompt?.question ?? null, slot: prompt?.slot ?? null } });
+      const c = await api<Capture>("/api/voice", { method: "POST", json: { audioUrl: blob.url, prompt: prompt?.question ?? null, slot: prompt?.slot || null } });
       setCap(c);
       setState("done");
     } catch (e) {
@@ -135,7 +140,8 @@ function Voice({ slot }: { slot: string | null }) {
   return (
     <div className="flex flex-col items-center px-6 pt-6 text-center">
       <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted">{prompt ? (prompt.slot === "morning" ? "This morning's question" : "This afternoon's question") : "Say what's on your mind"}</p>
-      <p className="mb-10 min-h-[3em] text-[21px] font-semibold leading-snug">{loading ? "…" : prompt?.question ?? "Anything you've been thinking about. Half-formed is fine."}</p>
+      <p className="mb-3 min-h-[3em] text-[21px] font-semibold leading-snug">{loading ? "…" : prompt?.question ?? "Anything you've been thinking about. Half-formed is fine."}</p>
+      <div className="mb-8 h-5">{prompt?.slot && state === "idle" && <Feedback type="daily_prompt" id={prompt.slot} text={prompt.question} label="Good question?" />}</div>
       {state === "recording" ? (
         <button onClick={stop} aria-label="Stop recording" className="flex h-24 w-24 items-center justify-center rounded-full bg-red-500 text-white shadow-lg">
           <Square size={34} className="fill-white" />

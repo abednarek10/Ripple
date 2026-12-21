@@ -3,7 +3,9 @@ import { Check, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
-import { api, Button, CopyButton, ErrorNote, Section, xIntent } from "@/components/ui";
+import { api, Button, CopyButton, ErrorNote, Section } from "@/components/ui";
+import { PostLink } from "@/components/PostLink";
+import { Feedback } from "@/components/Feedback";
 import type { Me } from "@/lib/data";
 import type { Review } from "@/lib/ai";
 import { REVIEW_DAYS, STREAK_RULES } from "@/lib/playbook";
@@ -155,6 +157,7 @@ function ReviewCard({ day, unlocked, existing }: { day: number; unlocked: boolea
               <p className="font-semibold">Change</p>
               <ul className="list-disc pl-5">{r.change.map((w, i) => <li key={i}>{w}</li>)}</ul>
               <p className="rounded-lg bg-soft p-3 italic">{r.note}</p>
+              <Feedback type="checkpoint_review" id={day} text={r.headline} label="Fair review?" />
             </div>
           )}
         </div>
@@ -197,7 +200,7 @@ function Evergreen({ items: initial }: { items: { id: number; body: string; used
           <li key={i.id} className={`rounded-xl border border-line p-3 text-[14px] ${i.used ? "opacity-50" : ""}`}>
             <p className={`whitespace-pre-wrap ${i.used ? "line-through" : ""}`}>{i.body}</p>
             <div className="mt-2 flex items-center gap-2">
-              {!i.used && <a href={xIntent(i.body)} target="_blank" rel="noreferrer" className="rounded-lg bg-ink px-2.5 py-1 text-[12px] font-semibold text-white">Post</a>}
+              {!i.used && <PostLink text={i.body} source="evergreen" className="rounded-lg bg-ink px-2.5 py-1 text-[12px] font-semibold text-white">Post</PostLink>}
               <CopyButton text={i.body} className="h-7 px-2 text-[12px]" />
               <Button className="h-7 px-2 text-[12px]" onClick={() => post({ id: i.id, used: !i.used })}>{i.used ? "Restore" : "Mark used"}</Button>
               <span className="flex-1" />
