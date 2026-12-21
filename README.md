@@ -59,7 +59,7 @@ A scan takes 1–3 minutes, and the cron route allows up to 300 seconds.
 1. **Import the repo** in Vercel (New Project → this GitHub repo). Framework: Next.js. No build settings to change.
 2. **Storage** (Project → Storage):
    - Create a **Neon Postgres** database and connect it. This adds `DATABASE_URL`. Tables are created automatically on first use.
-   - Create a **Blob** store and connect it. This adds `BLOB_READ_WRITE_TOKEN`.
+   - Create a **Blob** store (Public access) and connect it. New stores add `BLOB_STORE_ID` and sign in with Vercel OIDC; older ones add `BLOB_READ_WRITE_TOKEN`. Ripple works with either.
 3. **Environment variables** (Project → Settings → Environment Variables). See `.env.example` for the full list.
    - `APP_PASSCODE`: what you type to log in.
    - `AUTH_SECRET`, `CRON_SECRET`, `INGEST_TOKEN`: long random strings (`openssl rand -hex 32`).

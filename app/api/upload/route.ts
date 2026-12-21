@@ -1,18 +1,30 @@
-import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
+import { issueSignedToken } from "@vercel/blob";
+import { handleUploadPresigned, type HandleUploadPresignedOptions } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 
-// Issues short-lived tokens so the browser can upload screenshots and audio straight to Vercel Blob.
+// Gives the browser a short-lived presigned URL so screenshots and audio upload straight to Vercel Blob.
+// Works with both Blob auth styles: Vercel's OIDC + BLOB_STORE_ID (new stores) or BLOB_READ_WRITE_TOKEN.
 // The proxy already requires a signed-in session to reach this route.
+const ALLOWED = ["image/*", "audio/*", "video/mp4"];
+const MAX_BYTES = 50 * 1024 * 1024;
+
 export async function POST(req: Request) {
-  const body = (await req.json()) as HandleUploadBody;
+  const body = (await req.json()) as HandleUploadPresignedOptions["body"];
   try {
-    const result = await handleUpload({
+    const result = await handleUploadPresigned({
       body,
       request: req,
-      onBeforeGenerateToken: async () => ({
-        allowedContentTypes: ["image/*", "audio/*", "video/mp4"],
-        maximumSizeInBytes: 50 * 1024 * 1024,
-        addRandomSuffix: true,
+      // Only used to verify upload-completed callbacks, which Ripple doesn't request.
+      webhookPublicKey: process.env.BLOB_WEBHOOK_PUBLIC_KEY || "unused",
+      getSignedToken: async (pathname) => ({
+        token: await issueSignedToken({
+          pathname,
+          operations: ["put"],
+          allowedContentTypes: ALLOWED,
+          maximumSizeInBytes: MAX_BYTES,
+          validUntil: Date.now() + 10 * 60 * 1000,
+        }),
+        urlOptions: { allowedContentTypes: ALLOWED, maximumSizeInBytes: MAX_BYTES, addRandomSuffix: true },
       }),
     });
     return NextResponse.json(result);
