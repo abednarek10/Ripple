@@ -1,0 +1,24 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/radar",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/prompts",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/cron/prompts",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/prompts",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron/prompts",
+      "schedule": "0 18 * * *"
+    }
+  ]
+}

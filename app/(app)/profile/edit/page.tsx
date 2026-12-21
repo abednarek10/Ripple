@@ -1,0 +1,19 @@
+import { getMe } from "@/lib/data";
+import { beehiivConfigured } from "@/lib/integrations/beehiiv";
+import { typefullyConfigured } from "@/lib/integrations/typefully";
+import { SettingsClient } from "./SettingsClient";
+
+export default async function EditProfile() {
+  const me = await getMe();
+  const status = {
+    claude: !!process.env.ANTHROPIC_API_KEY,
+    whisper: !!process.env.OPENAI_API_KEY,
+    blob: !!process.env.BLOB_READ_WRITE_TOKEN,
+    push: !!(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
+    cron: !!process.env.CRON_SECRET,
+    shortcut: !!process.env.INGEST_TOKEN,
+    typefully: typefullyConfigured(),
+    beehiiv: beehiivConfigured(),
+  };
+  return <SettingsClient me={me} status={status} vapidKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null} />;
+}
