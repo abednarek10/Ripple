@@ -1,0 +1,64 @@
+import { analyzeScreenshot, processMemo, updateProfile } from "./ai";
+import { captureText, getCapture, getProfile, insertCapture, saveProfile, updateCapture, type Capture } from "./data";
+import { db } from "./db";
+import { transcribe } from "./integrations/transcribe";
+import { today } from "./time";
+
+export async function ingestScreenshot(imageUrl: string) {
+  const cap = await insertCapture({ kind: "screenshot", image_url: imageUrl });
+  return analyzeCapture(cap);
+}
+
+export async function analyzeCapture(cap: Capture) {
+  if (cap.kind !== "screenshot" || !cap.image_url) return cap;
+  try {
+    const analysis = await analyzeScreenshot(cap.image_url, await getProfile());
+    return (await updateCapture(cap.id, { analysis, pillar: cap.pillar ?? analysis.pillar, tags: cap.tags.length ? cap.tags : analysis.tags })) ?? cap;
+  } catch (e) {
+    console.error("Screenshot analysis failed", e);
+    return cap;
+  }
+}
+
+export async function ingestVoice(opts: { audio: Blob; filename: string; audioUrl: string; prompt: string | null; slot?: string | null }) {
+  const transcript = await transcribe(opts.audio, opts.filename);
+  return ingestText({ kind: "voice", text: transcript, audioUrl: opts.audioUrl, prompt: opts.prompt, slot: opts.slot });
+}
+
+export async function ingestText(opts: { kind: "voice" | "note"; text: string; audioUrl?: string; prompt: string | null; slot?: string | null }) {
+  const profile = await getProfile();
+  let result = null;
+  try {
+    result = await processMemo(opts.text, opts.prompt, profile);
+  } catch (e) {
+    console.error("Memo processing failed", e);
+  }
+  const cap = await insertCapture({
+    kind: opts.kind,
+    audio_url: opts.audioUrl ?? null,
+    transcript: opts.kind === "voice" ? opts.text : null,
+    body: opts.kind === "note" ? opts.text : null,
+    prompt: opts.prompt,
+    pillar: result?.pillar ?? null,
+    tags: result?.tags ?? [],
+    analysis: result,
+  });
+  if (opts.slot) {
+    const sql = await db();
+    await sql`update daily_prompts set answered_capture = ${cap.id} where day = ${today()} and slot = ${opts.slot}`;
+  }
+  return cap;
+}
+
+/** Teach the brand profile about a capture. Run in the background after a response. */
+export async function learnFrom(captureId: string) {
+  const cap = await getCapture(captureId);
+  if (!cap) return;
+  if (cap.kind === "screenshot" && !cap.why && !cap.thoughts) return; // nothing of theirs to learn from yet
+  try {
+    const next = await updateProfile(await getProfile(), captureText(cap));
+    await saveProfile(next, `${cap.kind}:${cap.id}`);
+  } catch (e) {
+    console.error("Profile update failed", e);
+  }
+}
