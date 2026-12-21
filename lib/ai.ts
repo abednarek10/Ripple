@@ -6,7 +6,7 @@ import { BrandProfileSchema, type BrandProfile } from "./profile";
 
 export type Lesson = { id: number; text: string; kind: string; weight: number };
 /** Everything Ripple knows about you: the brand profile, the lessons it has learned, and how you have been behaving. */
-export type Persona = { profile: BrandProfile; lessons: Lesson[]; behavior?: string };
+export type Persona = { profile: BrandProfile; lessons: Lesson[]; behavior?: string; market?: string };
 
 const MODEL = "claude-opus-5-5";
 let _client: Anthropic | null = null;
@@ -25,6 +25,7 @@ How you work:
 - Sound like them. Use the brand profile you're given: their phrases, their rhythm, their takes. Avoid what's listed under "avoid". No corporate filler, no "In today's fast-paced world", no emoji walls, no hashtags unless asked.
 - Plain, specific language. Short sentences. One idea per post.
 - <lessons_learned> are rules distilled from their own ratings, edits and requests. Follow them; they override the general heuristics below. Higher weight means it has come up more often.
+- <market_signals> is what's catching on in public right now and how their own posts have performed. Use it to choose formats, hooks and timing, and to ride conversations that genuinely fit them. Their own results beat outside trends, and their identity beats both: never chase a trend that clashes with their beliefs, voice or "avoid" list, and say so when a trend is a trap.
 - This is a two-way relationship. Be honest when their work is coasting, push them toward their next level, and celebrate real progress specifically. Never flatter.
 
 Content pillars: ${PILLARS.map((p) => `${p.key} (${p.name}: ${p.blurb})`).join("; ")}.
@@ -65,7 +66,8 @@ async function structured<S extends z.ZodType>(
 const personaBlock = (p: Persona) =>
   `<brand_profile>\n${JSON.stringify(p.profile, null, 2)}\n</brand_profile>` +
   (p.lessons.length ? `\n\n<lessons_learned>\n${p.lessons.map((l) => `- [#${l.id} ${l.kind}${l.weight > 1 ? ` ×${l.weight}` : ""}] ${l.text}`).join("\n")}\n</lessons_learned>` : "") +
-  (p.behavior ? `\n\n<recent_behavior>\n${p.behavior}\n</recent_behavior>` : "");
+  (p.behavior ? `\n\n<recent_behavior>\n${p.behavior}\n</recent_behavior>` : "") +
+  (p.market ? `\n\n<market_signals>\n${p.market}\n</market_signals>` : "");
 const Pillar = z.enum(PILLAR_KEYS);
 
 // ---------- Screenshots ----------
@@ -249,10 +251,10 @@ export async function chat(me: Persona, context: string, history: { role: "user"
 // The learning loop: lessons, suggestions, coaching and critique.
 // =====================================================================
 
-export const LESSON_KINDS = ["voice", "preference", "avoid", "habit", "goal"] as const;
+export const LESSON_KINDS = ["voice", "preference", "avoid", "habit", "goal", "performance"] as const;
 
 export const LessonUpdateSchema = z.object({
-  add: z.array(z.object({ text: z.string().describe("A short, specific, reusable rule in second person or as an instruction, e.g. 'Never open with a question' or 'Prefers concrete numbers over adjectives'"), kind: z.enum(LESSON_KINDS) })).describe("New lessons. Only add what the evidence clearly supports and isn't already covered."),
+  add: z.array(z.object({ text: z.string().describe("A short, specific, reusable rule in second person or as an instruction, e.g. 'Never open with a question' or 'Prefers concrete numbers over adjectives'"), kind: z.enum(LESSON_KINDS) })).describe("New lessons. 'performance' lessons are what their own numbers show works or flops for their audience. Only add what the evidence clearly supports and isn't already covered."),
   reinforce: z.array(z.number()).describe("IDs of existing lessons this evidence confirms"),
   retire: z.array(z.number()).describe("IDs of existing lessons this evidence contradicts or that are now outdated"),
   noticed: z.string().describe("One sentence, addressed to them, on what you just learned. Empty if nothing new."),
@@ -268,11 +270,11 @@ export function extractLessons(me: Persona, evidence: string) {
   );
 }
 
-export const SuggestionKinds = ["post", "prompt", "nudge", "stretch", "idea"] as const;
+export const SuggestionKinds = ["post", "prompt", "nudge", "stretch", "idea", "trend"] as const;
 export const SuggestionsSchema = z.object({
   suggestions: z.array(
     z.object({
-      kind: z.enum(SuggestionKinds).describe("post: a ready-to-post tweet in their voice; prompt: a question to answer in a memo; nudge: a habit or process fix; stretch: a challenge just beyond their comfort zone; idea: a content idea to bank"),
+      kind: z.enum(SuggestionKinds).describe("post: a ready-to-post tweet in their voice; prompt: a question to answer in a memo; nudge: a habit or process fix; stretch: a challenge just beyond their comfort zone; idea: a content idea to bank; trend: a ready-to-post tweet that joins a conversation or uses a format catching on right now (from market_signals), in their voice"),
       title: z.string().describe("Short headline, under 60 characters"),
       body: z.string().describe("The suggestion itself. For 'post', the full tweet text under 280 characters."),
       why: z.string().describe("One line on why you're suggesting this now, pointing to something specific they did or didn't do"),
@@ -324,5 +326,124 @@ export function critique(me: Persona, kind: string, text: string) {
     CritiqueSchema,
     `${personaBlock(me)}\n\n<draft kind="${kind}">\n${text}\n</draft>\n\nThey asked you to push them. Critique this ${kind} honestly against their own best work and the heuristics. Don't rewrite it for them, except the hook.`,
     { effort: "medium", maxTokens: 3000 },
+  );
+}
+
+// =====================================================================
+// Radar: what's catching on in public, and what the numbers say about their own posts.
+// =====================================================================
+
+/** Step 1: research the live web (X first) with Claude's web search tool. Returns plain notes with URLs. */
+export async function webScan(me: Persona, topics: string[], watch: string[]) {
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{
+    role: "user",
+    content: `${personaBlock({ ...me, market: undefined })}
+
+Research what is catching on in public in the last 7 days around this creator's space.
+Topics: ${topics.join("; ")}
+${watch.length ? `Accounts they watch: ${watch.join(", ")}` : ""}
+
+Cover, in this order of priority:
+1. X: conversations and debates heating up, posts going viral, and the formats and hooks behind them (thread styles, one-line takes, list posts, screenshot posts, quote-post takes, questions).
+2. LinkedIn: post formats and topics getting outsized engagement.
+3. YouTube: video ideas, title and thumbnail patterns pulling outlier views.
+4. Instagram: carousel and reel formats taking off in business, creator and self-improvement niches.
+5. Newsletters (Substack, Beehiiv): what topics and subject-line styles are spreading.
+
+Return concise bullet notes. For each finding: what it is, the platform, evidence (numbers if you saw them), the URL, and the date. Then list rising formats and hook patterns separately. Only report what you actually found; never invent numbers or links.`,
+  }];
+  let notes = "";
+  for (let turn = 0; turn < 4; turn++) {
+    const res = await client().beta.messages.create({
+      model: MODEL,
+      max_tokens: 12000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+      output_config: { effort: "medium" },
+      tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 10 }],
+      messages,
+    });
+    if (res.stop_reason === "refusal") throw new Error("Claude declined the web scan.");
+    notes += res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n");
+    if (res.stop_reason !== "pause_turn") break;
+    messages.push({ role: "assistant", content: res.content as unknown as Anthropic.Beta.BetaContentBlockParam[] });
+  }
+  return notes.trim();
+}
+
+const PlatformEnum = z.enum(["x", "linkedin", "youtube", "instagram", "newsletter"]);
+const Momentum = z.enum(["rising", "peaking", "steady", "fading"]);
+
+export const RadarReportSchema = z.object({
+  pulse: z.string().describe("2-3 sentences, addressed to them: what the conversation in their space is about this week and where the energy is moving"),
+  topics: z.array(z.object({
+    topic: z.string(),
+    platforms: z.array(PlatformEnum),
+    momentum: Momentum,
+    why: z.string().describe("Why it's catching on, with evidence"),
+    evidence_urls: z.array(z.string()).describe("Only URLs that appear in the signals or research notes"),
+    fit: z.enum(["strong", "stretch", "skip"]).describe("How well it fits their identity. 'skip' if joining would mean sounding like someone else"),
+    angle: z.string().describe("Their distinctive take on it, grounded in their profile and beliefs. For 'skip', why to stay out"),
+    pillar: Pillar,
+  })).describe("4-8 topics, strongest fit first"),
+  formats: z.array(z.object({
+    name: z.string().describe("Short memorable name. Reuse the exact name from the existing format library when it's the same format"),
+    platform: PlatformEnum,
+    template: z.string().describe("The reusable skeleton with [slots], line by line"),
+    why: z.string().describe("Why it works: the psychology, in one or two lines"),
+    example_url: z.string().describe("A URL from the evidence, or empty"),
+    momentum: Momentum,
+  })).describe("3-6 formats that are working now"),
+  hooks: z.array(z.object({ pattern: z.string(), example: z.string().describe("The pattern written for one of their own ideas, in their voice") })).describe("3-5 opening-line patterns pulling attention now"),
+  saturated: z.array(z.string()).describe("Topics, formats or phrases that are overdone right now and would make them blend in"),
+  my_results: z.object({
+    summary: z.string().describe("What their own numbers say, honestly. Empty if there are no posts yet"),
+    posts: z.array(z.object({ id: z.number().describe("The post id from <my_posts>"), format: z.string().describe("Format name from the library, or 'other'"), why: z.string().describe("One line on why it over- or under-performed") })),
+    what_works: z.array(z.string()).describe("Patterns that consistently beat their median"),
+  }),
+  opportunities: z.array(z.object({
+    title: z.string().describe("Under 60 characters"),
+    platform: PlatformEnum,
+    format: z.string(),
+    draft: z.string().describe("For X: the full post under 280 characters, in their voice. Elsewhere: a tight outline. Use [placeholders] for facts only they know"),
+    why_now: z.string(),
+  })).describe("2-4 concrete things to post in the next few days, combining a rising topic or format with what works for them"),
+  learning: LessonUpdateSchema.describe("Lessons from their own results (kind 'performance') and durable external patterns that fit them. Don't add a lesson for a passing trend"),
+});
+export type RadarReport = z.infer<typeof RadarReportSchema>;
+
+/** Step 2: turn raw signals, research notes and their own results into a report and lessons. */
+export function synthesizeRadar(me: Persona, input: { signals: string; research: string; myPosts: string; formats: string }) {
+  return structured(
+    RadarReportSchema,
+    `${personaBlock(me)}
+
+<public_signals>
+Posts that outperformed. score = how far it beat expectations (for X search: engagement relative to follower count; for watched accounts: multiple of that account's median; for YouTube: views relative to subscribers).
+${input.signals || "(no API signals this run)"}
+</public_signals>
+
+<web_research>
+${input.research || "(web scan unavailable this run)"}
+</web_research>
+
+<my_posts>
+Their own recent posts. ratio = performance relative to their median on that platform (1.0 = typical).
+${input.myPosts || "(no posts tracked yet)"}
+</my_posts>
+
+<format_library>
+${input.formats || "(empty)"}
+</format_library>
+
+You're their radar. Read the public signals and research for what is genuinely catching on (X first, then the other platforms), and read their own results for what works for their audience specifically. Separate signal from noise: one viral post is not a trend; the same structure working across several accounts is. Then:
+- name the topics worth joining and the ones to stay out of,
+- distil the formats and hooks behind the outliers into reusable templates,
+- explain their own over- and under-performers,
+- propose specific opportunities that combine what's rising out there with what works for them,
+- and update your lessons from the evidence.
+Their identity comes first: the goal is to sound more like themselves while getting the reach of what's working, not to sound like everyone else.`,
+    { effort: "high", maxTokens: 16000 },
   );
 }

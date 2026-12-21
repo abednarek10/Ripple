@@ -1,6 +1,7 @@
 // The two-way loop. Ripple watches what you do, asks how it did, learns from your edits,
 // and turns all of it into lessons, suggestions and coaching.
-import { coachLetter, extractLessons, makeSuggestions, type CoachLetter, type Lesson, type Persona } from "./ai";
+import { coachLetter, extractLessons, makeSuggestions, type CoachLetter, type Lesson, type LessonUpdate, type Persona } from "./ai";
+import { marketSummary } from "./radar/market";
 import { getProfile, recentMaterial, streakState } from "./data";
 import { db } from "./db";
 import { pillarName } from "./playbook";
@@ -27,22 +28,37 @@ export async function listLessons(includeRetired = false) {
   return rows as LessonRow[];
 }
 
-export async function getPersona(withBehavior = false): Promise<Persona> {
-  const [profile, lessons, behavior] = await Promise.all([getProfile(), listLessons(), withBehavior ? behaviorSummary() : Promise.resolve(undefined)]);
-  return { profile, lessons: lessons.slice(0, 40).map((l) => ({ id: l.id, text: l.text, kind: l.kind, weight: l.weight })), behavior };
+export async function getPersona(withBehavior = false, withMarket = true): Promise<Persona> {
+  const [profile, lessons, behavior, market] = await Promise.all([
+    getProfile(), listLessons(),
+    withBehavior ? behaviorSummary() : Promise.resolve(undefined),
+    withMarket ? marketSummary() : Promise.resolve(undefined),
+  ]);
+  return { profile, lessons: lessons.slice(0, 40).map((l) => ({ id: l.id, text: l.text, kind: l.kind, weight: l.weight })), behavior, market };
+}
+
+/** Apply a lesson update from Claude. Only touches lessons Claude was actually shown. */
+export async function applyLessonUpdate(me: Persona, upd: LessonUpdate, source: string) {
+  const sql = await db();
+  const known = new Set(me.lessons.map((l) => l.id));
+  for (const a of upd.add) {
+    const text = a.text.trim();
+    if (!text) continue;
+    // An exact repeat of an active lesson reinforces it instead of duplicating it.
+    const dup = await sql`update lessons set weight = weight + 1, updated_at = now() where active and lower(text) = lower(${text}) returning id`;
+    if (!dup.length) await sql`insert into lessons (text, kind, source) values (${text}, ${a.kind}, ${source})`;
+  }
+  for (const id of upd.reinforce) if (known.has(id)) await sql`update lessons set weight = weight + 1, updated_at = now() where id = ${id}`;
+  for (const id of upd.retire) if (known.has(id)) await sql`update lessons set active = false, updated_at = now() where id = ${id}`;
+  if (upd.noticed) await track("learned", { noticed: upd.noticed, source, added: upd.add.length });
 }
 
 /** Ask Claude what the evidence teaches, then apply it. Returns what Ripple noticed, for showing back to you. */
 export async function learn(evidence: string, source: string) {
   try {
-    const me = await getPersona();
+    const me = await getPersona(false, false);
     const upd = await extractLessons(me, evidence);
-    const sql = await db();
-    const known = new Set(me.lessons.map((l) => l.id));
-    for (const a of upd.add) if (a.text.trim()) await sql`insert into lessons (text, kind, source) values (${a.text.trim()}, ${a.kind}, ${source})`;
-    for (const id of upd.reinforce) if (known.has(id)) await sql`update lessons set weight = weight + 1, updated_at = now() where id = ${id}`;
-    for (const id of upd.retire) if (known.has(id)) await sql`update lessons set active = false, updated_at = now() where id = ${id}`;
-    if (upd.noticed) await track("learned", { noticed: upd.noticed, source, added: upd.add.length });
+    await applyLessonUpdate(me, upd, source);
     return upd;
   } catch (e) {
     console.error("learn failed", e);

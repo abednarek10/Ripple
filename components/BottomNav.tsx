@@ -12,7 +12,7 @@ export function BottomNav({ avatar }: { avatar?: string | null }) {
     <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 mx-auto max-w-[480px] border-t border-line bg-white">
       <div className="flex">
         <Link href="/" className={item} aria-label="Home"><House size={27} strokeWidth={stroke("/")} /></Link>
-        <Link href="/inbox" className={item} aria-label="Inbox"><Search size={27} strokeWidth={stroke("/inbox")} /></Link>
+        <Link href="/explore" className={item} aria-label="Radar: what's catching on"><Search size={27} strokeWidth={stroke("/explore")} /></Link>
         <Link href="/capture" className={item} aria-label="Capture"><SquarePlus size={27} strokeWidth={stroke("/capture")} /></Link>
         <Link href="/create" className={item} aria-label="Create this week"><Clapperboard size={27} strokeWidth={stroke("/create")} /></Link>
         <Link href="/profile" className={item} aria-label="Profile">

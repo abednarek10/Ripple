@@ -103,6 +103,58 @@ const SCHEMA = [
   // Weekly coach letters, including skill scores over time.
   `create table if not exists coach_letters (week_key text primary key, letter jsonb not null, created_at timestamptz not null default now())`,
   `alter table issues add column if not exists originals jsonb`,
+  // ---- Radar: what's catching on out there, and how your own posts perform ----
+  // Public posts that are outperforming (outliers), from X, YouTube, Hacker News, the web, or added by you.
+  `create table if not exists signals (
+    id serial primary key,
+    platform text not null,
+    source text not null,
+    external_id text not null,
+    url text,
+    author text,
+    text text,
+    metrics jsonb not null default '{}',
+    score real not null default 0,
+    query text,
+    note text,
+    posted_at timestamptz,
+    created_at timestamptz not null default now(),
+    unique (platform, external_id)
+  )`,
+  `create index if not exists signals_recent on signals (created_at desc)`,
+  // One synthesized report per scan.
+  `create table if not exists trend_reports (id serial primary key, report jsonb not null, sources jsonb not null default '{}', created_at timestamptz not null default now())`,
+  // The format library: structures that work out there, scored by how they work for you.
+  `create table if not exists formats (
+    id serial primary key,
+    name text not null,
+    platform text not null,
+    template text not null,
+    why text,
+    example_url text,
+    momentum text not null default 'steady',
+    evidence int not null default 1,
+    status text not null default 'active',
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`,
+  `create unique index if not exists formats_name on formats (lower(name))`,
+  // Your published posts and their numbers, synced or logged by hand.
+  `create table if not exists my_posts (
+    id serial primary key,
+    platform text not null,
+    external_id text,
+    url text,
+    text text,
+    format text,
+    pillar text,
+    metrics jsonb not null default '{}',
+    score real,
+    source text not null default 'manual',
+    posted_at timestamptz not null default now(),
+    created_at timestamptz not null default now(),
+    unique (platform, external_id)
+  )`,
 ];
 
 export async function db() {

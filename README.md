@@ -29,6 +29,31 @@ Ripple keeps a set of **lessons** about you: your voice, preferences, things to 
 
 **You stay in control:** *Activity → Learned* lists every lesson and where it came from. Edit one, mark it *Wrong* (retire it) or delete it. Corrections are lessons too.
 
+## Radar: learning from what's catching on
+
+The search tab is **Radar**. Every morning at about 5 AM Chicago time, before the first prompt, Ripple scans public signals in your space, starting with X. It looks for **outliers**: posts that beat what their author usually gets, or what an account that size usually gets. Raw likes don't count on their own.
+
+| Source | What it gives Ripple | Needs |
+|---|---|---|
+| Claude web scan | X discourse, LinkedIn, Instagram, YouTube and newsletter trends, with links | Web search enabled for your org in the Claude Console |
+| X API | Topic search ranked by engagement vs. follower count; posts from accounts you watch that beat their own median; **your own post stats** | `X_BEARER_TOKEN` (X's paid read tiers) |
+| YouTube Data API | Last week's videos with outsized views vs. subscribers; your own video stats | `YOUTUBE_API_KEY` (free) |
+| Hacker News | Early warning on business/tech discourse | nothing |
+| Beehiiv | Open and click rates on your issues | `BEEHIIV_API_KEY` |
+| You | Paste any post you see blowing up; your eye gets extra weight | nothing |
+| LinkedIn / Instagram stats | No public API, so you paste your numbers in *Radar → Your results* | nothing |
+
+Each scan produces:
+- **the pulse**;
+- **conversations** worth joining, each with *your* angle, plus the ones to stay out of;
+- **formats** and **hooks** behind the outliers;
+- what's **overdone**;
+- **post this next** drafts, which also appear on your home screen as "Catching on" suggestions.
+
+**The recursive loop.** Formats go into a library. Ripple tags each of your posts with the format it used and scores it against *your* median on that platform. Formats that work for you rise; ones that flop, or that you mark "Not me", fall away. What your numbers show becomes lessons ("What your numbers say" in *Activity → Learned*). Those lessons, plus the latest market summary, go into every prompt: suggestions, the newsletter cut, the coach letter and critiques. Your identity outranks the trend: Ripple will tell you when a trend is a trap.
+
+A scan takes 1–3 minutes, and the cron route allows up to 300 seconds.
+
 ## Deploy on Vercel
 
 1. **Import the repo** in Vercel (New Project → this GitHub repo). Framework: Next.js. No build settings to change.

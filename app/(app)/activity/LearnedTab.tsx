@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, Button, ErrorNote } from "@/components/ui";
 import type { LessonRow } from "@/lib/learning";
 
-const KIND_LABEL: Record<string, string> = { voice: "Your voice", preference: "Preferences", avoid: "Avoid", habit: "Habits", goal: "Goals" };
+const KIND_LABEL: Record<string, string> = { voice: "Your voice", preference: "Preferences", avoid: "Avoid", habit: "Habits", goal: "Goals", performance: "What your numbers say" };
 
 export function LearnedTab({ initial, noticed }: { initial: LessonRow[]; noticed: { text: string; ago: string }[] }) {
   const [lessons, setLessons] = useState(initial);
