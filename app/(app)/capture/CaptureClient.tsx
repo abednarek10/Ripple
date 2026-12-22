@@ -1,5 +1,5 @@
 "use client";
-import { upload } from "@vercel/blob/client";
+import { uploadPresigned as upload } from "@vercel/blob/client";
 import { ImagePlus, Mic, Square } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -82,6 +82,19 @@ function Result({ cap }: { cap: Capture }) {
   );
 }
 
+// Free, on-device transcription (Safari and Chrome). Ripple uses it unless Whisper is configured, and as a backup if Whisper fails.
+type Recognizer = { lang: string; continuous: boolean; interimResults: boolean; start(): void; stop(): void; onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null };
+function makeRecognizer(): Recognizer | null {
+  const w = window as unknown as { SpeechRecognition?: new () => Recognizer; webkitSpeechRecognition?: new () => Recognizer };
+  const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  if (!Ctor) return null;
+  const r = new Ctor();
+  r.lang = navigator.language || "en-US";
+  r.continuous = true;
+  r.interimResults = false;
+  return r;
+}
+
 function Voice({ slot, override }: { slot: string | null; override: string | null }) {
   const fetched = usePrompt(override ? "__none__" : slot);
   const prompt: Prompt | null = override ? { slot: "", question: override, answered_capture: null } : fetched.prompt;
@@ -93,6 +106,35 @@ function Voice({ slot, override }: { slot: string | null; override: string | nul
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const speech = useRef<Recognizer | null>(null);
+  const heard = useRef<string[]>([]);
+  const listening = useRef(false);
+
+  function startListening() {
+    const s = makeRecognizer();
+    if (!s) return;
+    heard.current = [];
+    listening.current = true;
+    s.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) heard.current.push(e.results[i][0].transcript.trim());
+    };
+    // iOS stops listening after a pause; pick back up while still recording.
+    s.onend = () => { if (listening.current) try { s.start(); } catch { /* already running */ } };
+    s.onerror = () => {};
+    try { s.start(); speech.current = s; } catch { speech.current = null; }
+  }
+
+  function stopListening() {
+    listening.current = false;
+    const s = speech.current;
+    if (!s) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = () => resolve();
+      s.onend = done;
+      setTimeout(done, 1500);
+      try { s.stop(); } catch { done(); }
+    });
+  }
 
   async function start() {
     setErr(null);
@@ -108,6 +150,7 @@ function Voice({ slot, override }: { slot: string | null; override: string | nul
       };
       r.start(1000);
       rec.current = r;
+      startListening();
       setSecs(0);
       timer.current = setInterval(() => setSecs((s) => s + 1), 1000);
       setState("recording");
@@ -116,17 +159,18 @@ function Voice({ slot, override }: { slot: string | null; override: string | nul
     }
   }
 
-  function stop() {
+  async function stop() {
     if (timer.current) clearInterval(timer.current);
-    rec.current?.stop();
     setState("processing");
+    await stopListening();
+    rec.current?.stop();
   }
 
   async function finish(audio: Blob) {
     try {
       const ext = audio.type.includes("mp4") ? "m4a" : "webm";
       const blob = await upload(`memos/memo.${ext}`, audio, { access: "public", handleUploadUrl: "/api/upload", contentType: audio.type.split(";")[0] });
-      const c = await api<Capture>("/api/voice", { method: "POST", json: { audioUrl: blob.url, prompt: prompt?.question ?? null, slot: prompt?.slot || null } });
+      const c = await api<Capture>("/api/voice", { method: "POST", json: { audioUrl: blob.url, transcript: heard.current.join(" ").trim() || null, prompt: prompt?.question ?? null, slot: prompt?.slot || null } });
       setCap(c);
       setState("done");
     } catch (e) {

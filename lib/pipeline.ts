@@ -22,8 +22,19 @@ export async function analyzeCapture(cap: Capture) {
   }
 }
 
-export async function ingestVoice(opts: { audio: Blob; filename: string; audioUrl: string; prompt: string | null; slot?: string | null }) {
-  const transcript = await transcribe(opts.audio, opts.filename);
+export async function ingestVoice(opts: { audio: Blob; filename: string; audioUrl: string; deviceTranscript?: string | null; prompt: string | null; slot?: string | null }) {
+  // Whisper when it's configured (more accurate); otherwise, or if it fails, the free transcript from your phone.
+  let transcript = opts.deviceTranscript?.trim() ?? "";
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      transcript = await transcribe(opts.audio, opts.filename);
+    } catch (e) {
+      if (!transcript) throw e;
+      console.error("Whisper failed; using the on-device transcript", e);
+    }
+  }
+  if (!transcript)
+    throw new Error("Your phone didn't pick up any words, so the memo couldn't be transcribed. Try again a little closer to the mic, or type it as a note. (Adding OPENAI_API_KEY turns on Whisper as a backup.)");
   return ingestText({ kind: "voice", text: transcript, audioUrl: opts.audioUrl, prompt: opts.prompt, slot: opts.slot });
 }
 

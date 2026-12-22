@@ -3,12 +3,42 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
 import { heuristicsText, NEWSLETTER, PILLARS, PILLAR_KEYS } from "./playbook";
 import { BrandProfileSchema, type BrandProfile } from "./profile";
+import { getSetting } from "./db";
 
 export type Lesson = { id: number; text: string; kind: string; weight: number };
 /** Everything Ripple knows about you: the brand profile, the lessons it has learned, and how you have been behaving. */
 export type Persona = { profile: BrandProfile; lessons: Lesson[]; behavior?: string; market?: string };
 
-const MODEL = "claude-opus-5-5";
+// ---------- Right model for the job ----------
+// fast: frequent small calls (prompts, screenshot reads, memo cleanup, learning from edits).
+// write: things in their voice (brief, cuts, suggestions, critiques, chat, web scan).
+// deep: the few weekly pieces that matter most (newsletter draft, coach letter, radar report).
+export type Tier = "fast" | "write" | "deep";
+export const QUALITY_MODES = {
+  budget: { fast: "claude-haiku-5-5", write: "claude-sonnet-5-5", deep: "claude-sonnet-5-5" },
+  balanced: { fast: "claude-haiku-5-5", write: "claude-sonnet-5-5", deep: "claude-opus-5-5" },
+  best: { fast: "claude-sonnet-5-5", write: "claude-opus-5-5", deep: "claude-opus-5-5" },
+} as const;
+export type Quality = keyof typeof QUALITY_MODES;
+
+let _quality: { mode: Quality; at: number } | null = null;
+async function quality(): Promise<Quality> {
+  if (_quality && Date.now() - _quality.at < 60_000) return _quality.mode;
+  let mode: Quality = "budget";
+  try {
+    const v = await getSetting<string>("quality", "budget");
+    if (v in QUALITY_MODES) mode = v as Quality;
+  } catch {
+    /* no database yet: stay on budget */
+  }
+  _quality = { mode, at: Date.now() };
+  return mode;
+}
+export const clearQualityCache = () => { _quality = null; };
+const modelFor = async (tier: Tier) => QUALITY_MODES[await quality()][tier];
+// Haiku has no server-side refusal fallback; Sonnet and Opus do.
+const fallbackParams = (model: string) =>
+  model.includes("haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"] as Anthropic.Beta.AnthropicBeta[], fallbacks: "default" as const };
 let _client: Anthropic | null = null;
 const client = () => {
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN)
@@ -46,17 +76,21 @@ ${heuristicsText()}`;
 async function structured<S extends z.ZodType>(
   schema: S,
   content: Anthropic.Beta.BetaContentBlockParam[] | string,
-  opts: { effort?: "low" | "medium" | "high"; maxTokens?: number } = {},
+  opts: { tier: Tier; effort?: "low" | "medium" | "high"; maxTokens?: number },
 ): Promise<z.infer<S>> {
-  const res = await client().beta.messages.parse({
-    model: MODEL,
-    max_tokens: opts.maxTokens ?? 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-    output_config: { effort: opts.effort ?? "medium", format: betaZodOutputFormat(schema) },
-    messages: [{ role: "user", content }],
-  });
+  const call = (model: string) =>
+    client().beta.messages.parse({
+      model,
+      max_tokens: opts.maxTokens ?? 16000,
+      ...fallbackParams(model),
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+      output_config: { effort: opts.effort ?? "medium", format: betaZodOutputFormat(schema) },
+      messages: [{ role: "user", content }],
+    });
+  const model = await modelFor(opts.tier);
+  let res = await call(model);
+  // A Haiku refusal gets one retry on Sonnet, which has the server-side fallback.
+  if (res.stop_reason === "refusal" && model.includes("haiku")) res = await call("claude-sonnet-5-5");
   if (res.stop_reason === "refusal") throw new Error("Claude declined this request.");
   if (res.stop_reason === "max_tokens") throw new Error("The response was cut off. Try again with less material.");
   if (!res.parsed_output) throw new Error("Couldn't read Claude's response.");
@@ -90,7 +124,7 @@ export function analyzeScreenshot(imageUrl: string, me: Persona) {
       { type: "image", source: { type: "url", url: imageUrl } },
       { type: "text", text: `${personaBlock(me)}\n\nThis is a screenshot the creator saved from something they enjoyed reading. Analyze it so they can react to it and turn it into content.` },
     ],
-    { effort: "low", maxTokens: 4000 },
+    { tier: "fast", effort: "low", maxTokens: 4000 },
   );
 }
 
@@ -111,7 +145,7 @@ export function processMemo(transcript: string, question: string | null, me: Per
   return structured(
     MemoSchema,
     `${personaBlock(me)}\n\n${question ? `They were answering this prompt: "${question}"\n\n` : ""}<transcript>\n${transcript}\n</transcript>\n\nProcess this voice memo.`,
-    { effort: "medium", maxTokens: 6000 },
+    { tier: "fast", effort: "medium", maxTokens: 6000 },
   );
 }
 
@@ -125,7 +159,7 @@ export function updateProfile(current: BrandProfile, material: string) {
   return structured(
     BrandProfileSchema,
     `${personaBlock(me)}\n\n<new_material>\n${material}\n</new_material>\n\nUpdate the brand profile with what the new material shows about this person. Keep everything still true; add, sharpen or reorder based on evidence. Quote signature phrases only if they actually said them. Keep lists short (at most 8 items each), most important first. Replace answered open questions with the next most useful ones to ask.`,
-    { effort: "medium", maxTokens: 8000 },
+    { tier: "write", effort: "medium", maxTokens: 8000 },
   );
 }
 
@@ -134,7 +168,7 @@ export function dailyQuestion(me: Persona, recent: string, slot: "morning" | "mi
   return structured(
     z.object({ question: z.string().describe("One question, under 25 words, that they can answer out loud in a 1-3 minute voice memo") }),
     `${personaBlock(me)}\n\n<recent_material>\n${recent || "(nothing yet)"}\n</recent_material>\n\nWrite the ${slot === "morning" ? "morning" : "midday"} voice-memo prompt. ${slot === "morning" ? "Mornings: bigger questions — beliefs, stories, what they want to be known for, or a reaction to something they saved." : "Midday: concrete and in-the-moment — something they noticed, tried or argued about today, or a follow-up to this week's material."} Rotate across pillars and fill gaps in the profile's open questions. Lean into any active challenge or neglected pillar in their recent behavior. Don't repeat recent prompts.`,
-    { effort: "low", maxTokens: 1000 },
+    { tier: "fast", effort: "low", maxTokens: 1000 },
   );
 }
 
@@ -157,7 +191,7 @@ export function weeklyBrief(me: Persona, material: string) {
   return structured(
     WeeklyBriefSchema,
     `${personaBlock(me)}\n\n<this_week>\n${material}\n</this_week>\n\nIt's Sunday processing. Find what this week's material is really about and propose the main idea for this week's issue.`,
-    { effort: "medium", maxTokens: 6000 },
+    { tier: "write", effort: "medium", maxTokens: 6000 },
   );
 }
 
@@ -175,7 +209,7 @@ export function draftNewsletter(me: Persona, mainIdea: string, material: string,
   return structured(
     NewsletterSchema,
     `${personaBlock(me)}\n\nMain idea this week: ${mainIdea}\n\n<material>\n${material}\n</material>\n${notes ? `\nTheir notes for this issue:\n${notes}\n` : ""}\nDraft this week's ${NEWSLETTER.name} in their voice, 600–1,000 words total, in Markdown (no top-level heading per section — the app adds them). Build from their own memos, reactions and stories. Where the material is thin for a section, write a short scaffold with [placeholders] and questions for them rather than inventing content.`,
-    { effort: "high", maxTokens: 16000 },
+    { tier: "deep", effort: "high", maxTokens: 16000 },
   );
 }
 
@@ -198,7 +232,7 @@ export function cutPieces(me: Persona, newsletterMd: string, screenshots: string
   return structured(
     PiecesSchema,
     `${personaBlock(me)}\n\n<newsletter>\n${newsletterMd}\n</newsletter>\n\n<saved_screenshots>\n${screenshots || "(none)"}\n</saved_screenshots>\n\nCut this week's newsletter into pieces for every channel, in their voice. Each tweet must stand alone and stay under 280 characters.`,
-    { effort: "high", maxTokens: 16000 },
+    { tier: "write", effort: "high", maxTokens: 16000 },
   );
 }
 
@@ -206,7 +240,7 @@ export function evergreenTweets(me: Persona, material: string, count: number) {
   return structured(
     z.object({ tweets: z.array(z.string()) }),
     `${personaBlock(me)}\n\n<material>\n${material || "(not much yet)"}\n</material>\n\nWrite ${count} evergreen tweets they can post on any day the week falls apart. Timeless, grounded in their beliefs and stories, each under 280 characters.`,
-    { effort: "medium", maxTokens: 4000 },
+    { tier: "write", effort: "medium", maxTokens: 4000 },
   );
 }
 
@@ -224,17 +258,17 @@ export function checkpointReview(me: Persona, day: number, context: string) {
   return structured(
     ReviewSchema,
     `${personaBlock(me)}\n\nThis is the Day ${day} checkpoint of their 60-day streak.\n\n<context>\n${context}\n</context>\n\nReview it: what got engagement, which pillar to double down on, and what to change.`,
-    { effort: "medium", maxTokens: 4000 },
+    { tier: "write", effort: "medium", maxTokens: 4000 },
   );
 }
 
 // ---------- Companion chat ----------
 export async function chat(me: Persona, context: string, history: { role: "user" | "assistant"; content: string }[]) {
+  const model = await modelFor("write");
   const res = await client().beta.messages.create({
-    model: MODEL,
+    model,
     max_tokens: 4000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    ...fallbackParams(model),
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     output_config: { effort: "medium" },
     messages: [
@@ -266,7 +300,7 @@ export function extractLessons(me: Persona, evidence: string) {
   return structured(
     LessonUpdateSchema,
     `${personaBlock(me)}\n\n<new_evidence>\n${evidence}\n</new_evidence>\n\nWhat does this evidence teach you about how this person wants to write, sound, work or grow? Update your lessons. Edits are the strongest signal: compare what you wrote with what they kept, and name the pattern (word choice, length, tone, structure, what they cut, what they added). Prefer a few sharp lessons over many vague ones. If the evidence teaches nothing new, return empty lists.`,
-    { effort: "medium", maxTokens: 3000 },
+    { tier: "fast", effort: "medium", maxTokens: 3000 },
   );
 }
 
@@ -287,7 +321,7 @@ export function makeSuggestions(me: Persona, recent: string, history: string, co
   return structured(
     SuggestionsSchema,
     `${personaBlock(me)}\n\n<recent_material>\n${recent || "(nothing yet)"}\n</recent_material>\n\n<past_suggestions_and_responses>\n${history || "(none yet)"}\n</past_suggestions_and_responses>\n\nMake ${count} suggestions for today, of different kinds. Be proactive and specific to what you see in their behavior and material: fill gaps, build on what's working, and push them one step past where they are. Learn from how they responded to past suggestions: do more of what they accepted, less of what they dismissed, and respect their reasons. Don't repeat open suggestions.`,
-    { effort: "medium", maxTokens: 4000 },
+    { tier: "write", effort: "medium", maxTokens: 4000 },
   );
 }
 
@@ -308,7 +342,7 @@ export function coachLetter(me: Persona, week: string, lastScores: string) {
   return structured(
     CoachLetterSchema,
     `${personaBlock(me)}\n\n<this_week>\n${week}\n</this_week>\n\n<last_week_scores>\n${lastScores || "(first letter)"}\n</last_week_scores>\n\nWrite this week's coach letter. You're their coach and creative partner: honest, warm, specific. Score each skill 1-10 against their own trajectory, not against famous creators, and explain each with evidence. Set one challenge that's a real stretch but doable in a week. Say what you'll change about how you work with them, based on their feedback.`,
-    { effort: "high", maxTokens: 8000 },
+    { tier: "deep", effort: "high", maxTokens: 8000 },
   );
 }
 
@@ -325,7 +359,7 @@ export function critique(me: Persona, kind: string, text: string) {
   return structured(
     CritiqueSchema,
     `${personaBlock(me)}\n\n<draft kind="${kind}">\n${text}\n</draft>\n\nThey asked you to push them. Critique this ${kind} honestly against their own best work and the heuristics. Don't rewrite it for them, except the hook.`,
-    { effort: "medium", maxTokens: 3000 },
+    { tier: "write", effort: "medium", maxTokens: 3000 },
   );
 }
 
@@ -353,12 +387,12 @@ Cover, in this order of priority:
 Return concise bullet notes. For each finding: what it is, the platform, evidence (numbers if you saw them), the URL, and the date. Then list rising formats and hook patterns separately. Only report what you actually found; never invent numbers or links.`,
   }];
   let notes = "";
+  const model = await modelFor("write");
   for (let turn = 0; turn < 4; turn++) {
     const res = await client().beta.messages.create({
-      model: MODEL,
+      model,
       max_tokens: 12000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...fallbackParams(model),
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
       output_config: { effort: "medium" },
       tools: [{ type: "web_search_20260318", name: "web_search", max_uses: 10 }],
@@ -444,6 +478,6 @@ You're their radar. Read the public signals and research for what is genuinely c
 - propose specific opportunities that combine what's rising out there with what works for them,
 - and update your lessons from the evidence.
 Their identity comes first: the goal is to sound more like themselves while getting the reach of what's working, not to sound like everyone else.`,
-    { effort: "high", maxTokens: 16000 },
+    { tier: "deep", effort: "high", maxTokens: 16000 },
   );
 }

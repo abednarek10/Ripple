@@ -11,8 +11,8 @@ import {
   type MyPost, type Signal,
 } from "./sources";
 
-export type RadarSettings = { topics: string[]; watch_x: string[]; my_x: string; my_youtube_channel: string; web_scan: boolean };
-const DEFAULTS: RadarSettings = { topics: [], watch_x: [], my_x: "", my_youtube_channel: "", web_scan: true };
+export type RadarSettings = { topics: string[]; watch_x: string[]; my_x: string; my_youtube_channel: string; web_scan: boolean; frequency: "weekly" | "daily" };
+const DEFAULTS: RadarSettings = { topics: [], watch_x: [], my_x: "", my_youtube_channel: "", web_scan: true, frequency: "weekly" };
 const FALLBACK_TOPICS = ["business models", "creator economy", "building in public", "self-experiments", "startup strategy"];
 
 export async function getRadarSettings(): Promise<RadarSettings> {
@@ -26,6 +26,7 @@ export async function saveRadarSettings(patch: Partial<RadarSettings>) {
   next.watch_x = clean(next.watch_x).map((h) => h.replace(/^@/, ""));
   next.my_x = next.my_x.trim().replace(/^@/, "");
   next.my_youtube_channel = next.my_youtube_channel.trim();
+  if (next.frequency !== "daily") next.frequency = "weekly";
   await setSetting("radar", next);
   return next;
 }
