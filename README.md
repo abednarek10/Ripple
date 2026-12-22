@@ -94,7 +94,7 @@ Profile → ••• → *iOS Shortcut* shows the exact steps and URL. In short
 
 ### Integration notes
 
-- **Typefully:** uses Typefully's drafts API with `next-free-slot` scheduling. If Typefully has changed its API, only `lib/integrations/typefully.ts` needs updating.
+- **Typefully:** uses Typefully API v2 (key from Typefully → Settings → API; v1 keys don't work). *Queue the week* puts the X thread and each tweet into your next free queue slots to publish automatically, so set your Typefully queue to one slot a day. The LinkedIn post goes in as a draft for you to time. Ripple finds your Typefully account by itself; set `TYPEFULLY_SOCIAL_SET_ID` only if you have several.
 - **Beehiiv:** creating posts through Beehiiv's API isn't available on every plan. If Beehiiv refuses, use **Copy issue** on the Ship step and paste it into Beehiiv's editor.
 - **Media privacy:** screenshots and voice memos are stored in Vercel Blob as public files with unguessable random URLs. Anyone with a file's exact URL could open it.
 
