@@ -367,7 +367,7 @@ function Cut({ week, issue, setIssue, onNext }: P & { onNext: () => void }) {
 function Ship({ week, issue, setIssue, integrations }: P & { integrations: { typefully: boolean; beehiiv: boolean } }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const s = (issue.scheduled ?? {}) as { typefully?: { at: string; count: number }; beehiiv?: { at: string; url?: string | null } };
+  const s = (issue.scheduled ?? {}) as { typefully?: { at: string; count: number; linkedin?: string | null }; beehiiv?: { at: string; url?: string | null } };
   const send = async (target: "typefully" | "beehiiv") => {
     setBusy(target);
     setErr(null);
@@ -401,7 +401,7 @@ function Ship({ week, issue, setIssue, integrations }: P & { integrations: { typ
       )}
       {p && (
         <>
-          <Row title="7 tweets → Typefully" status={s.typefully ? `${s.typefully.count} queued` : undefined}>
+          <Row title="7 tweets + LinkedIn → Typefully" status={s.typefully ? `${s.typefully.count} queued${s.typefully.linkedin === "drafted" ? " · LinkedIn drafted" : s.typefully.linkedin ? " · LinkedIn skipped (connect it in Typefully)" : ""}` : undefined}>
             {integrations.typefully ? (
               <Button variant="primary" loading={busy === "typefully"} onClick={() => send("typefully")}>{s.typefully ? "Queue again" : "Queue the week"}</Button>
             ) : (
