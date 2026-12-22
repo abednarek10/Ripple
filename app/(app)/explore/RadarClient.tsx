@@ -84,7 +84,7 @@ export function RadarClient({ initial, tab: initialTab }: { initial: RadarData; 
         ))}
       </div>
       <div className="flex items-center justify-between px-4 pt-3 text-[12px] text-muted">
-        <span>{data.report ? `Last scan ${timeAgo(data.report.created_at)}` : "No scan yet"} · scans daily at 5 AM</span>
+        <span>{data.report ? `Last scan ${timeAgo(data.report.created_at)}` : "No scan yet"} · scans {data.settings.frequency === "daily" ? "daily" : "Saturdays"} at 5 AM</span>
         <Button variant="ghost" className="h-7 px-0" loading={scanning} onClick={scan}>{!scanning && <RefreshCw size={14} />}{scanning ? "Scanning… 1–3 min" : "Scan now"}</Button>
       </div>
       <div className="px-4 pt-2"><ErrorNote error={error} /></div>
@@ -364,6 +364,7 @@ function Sources({ data, onChange }: { data: RadarData; onChange: (d: Partial<Ra
   const [myX, setMyX] = useState(s.my_x);
   const [myYT, setMyYT] = useState(s.my_youtube_channel);
   const [web, setWeb] = useState(s.web_scan);
+  const [freq, setFreq] = useState(s.frequency);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sig, setSig] = useState({ platform: "x", url: "", text: "", note: "" });
@@ -375,7 +376,7 @@ function Sources({ data, onChange }: { data: RadarData; onChange: (d: Partial<Ra
     try {
       const r = await api<{ settings: RadarSettings; status: Record<string, string> }>("/api/radar/settings", {
         method: "PUT",
-        json: { topics: topics.split(/\n|,/), watch_x: watch.split(/[\s,]+/), my_x: myX, my_youtube_channel: myYT, web_scan: web },
+        json: { topics: topics.split(/\n|,/), watch_x: watch.split(/[\s,]+/), my_x: myX, my_youtube_channel: myYT, web_scan: web, frequency: freq },
       });
       onChange(r);
       setSaved(true);
@@ -427,6 +428,14 @@ function Sources({ data, onChange }: { data: RadarData; onChange: (d: Partial<Ra
           <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} className="h-4 w-4" />
           Scan the web with Claude (covers X, LinkedIn, Instagram and newsletters without extra keys)
         </label>
+        <div>
+          <p className="text-[13px] font-semibold">How often to scan</p>
+          <div className="mt-1 flex gap-1.5">
+            <Chip active={freq === "weekly"} onClick={() => setFreq("weekly")}>Weekly (Saturday)</Chip>
+            <Chip active={freq === "daily"} onClick={() => setFreq("daily")}>Daily</Chip>
+          </div>
+          <p className="mt-1 text-[12px] text-muted">Weekly costs under $1 a month and lines up with your Sunday processing. Daily costs about $3–5 a month.</p>
+        </div>
         <ErrorNote error={error} />
         <Button variant="primary" full loading={busy} onClick={save}>{saved ? "Saved" : "Save"}</Button>
       </section>

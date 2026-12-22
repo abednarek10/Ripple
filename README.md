@@ -31,7 +31,7 @@ Ripple keeps a set of **lessons** about you: your voice, preferences, things to 
 
 ## Radar: learning from what's catching on
 
-The search tab is **Radar**. Every morning at about 5 AM Chicago time, before the first prompt, Ripple scans public signals in your space, starting with X. It looks for **outliers**: posts that beat what their author usually gets, or what an account that size usually gets. Raw likes don't count on their own.
+The search tab is **Radar**. Every Saturday at about 5 AM Chicago time (or daily, if you choose), Ripple scans public signals in your space, starting with X. It looks for **outliers**: posts that beat what their author usually gets, or what an account that size usually gets. Raw likes don't count on their own.
 
 | Source | What it gives Ripple | Needs |
 |---|---|---|
@@ -54,6 +54,20 @@ Each scan produces:
 
 A scan takes 1–3 minutes, and the cron route allows up to 300 seconds.
 
+## Costs (budget mode)
+
+Hosting is free on Vercel Hobby, Neon's free Postgres tier and Blob's free tier. You pay only for Claude, and you choose how much in *Profile → ••• → AI quality*:
+
+| Mode | Quick reads, prompts, learning | In your voice (brief, cuts, suggestions, chat) | Newsletter, coach letter, radar report | Rough cost |
+|---|---|---|---|---|
+| **Budget** (default) | Haiku 5.5 | Sonnet 5.5 | Sonnet 5.5 | ≈ $3–6/mo |
+| Balanced | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 | ≈ $6–12/mo |
+| Best | Sonnet 5.5 | Opus 5.5 | Opus 5.5 | ≈ $25–45/mo |
+
+- If Haiku declines a request, Ripple retries it on Sonnet automatically.
+- **Radar** scans weekly by default (Saturday, before your Sunday processing), which costs under $1 a month. Switch to daily in *Radar → Sources*.
+- **Voice memos** are transcribed for free on your phone (Safari's built-in speech recognition). `OPENAI_API_KEY` is optional: when it's set, Whisper is used instead, and the phone's transcript becomes the backup.
+
 ## Deploy on Vercel
 
 1. **Import the repo** in Vercel (New Project → this GitHub repo). Framework: Next.js. No build settings to change.
@@ -64,7 +78,7 @@ A scan takes 1–3 minutes, and the cron route allows up to 300 seconds.
    - `APP_PASSCODE`: what you type to log in.
    - `AUTH_SECRET`, `CRON_SECRET`, `INGEST_TOKEN`: long random strings (`openssl rand -hex 32`).
    - `ANTHROPIC_API_KEY`: from console.anthropic.com.
-   - `OPENAI_API_KEY`: for voice-memo transcription only.
+   - `OPENAI_API_KEY` (optional): Whisper transcription. Without it, your phone transcribes memos for free.
    - `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`: run `npx web-push generate-vapid-keys` once and paste both. `VAPID_SUBJECT`: `mailto:` plus your email.
    - Optional: `TYPEFULLY_API_KEY`, `BEEHIIV_API_KEY`, `BEEHIIV_PUBLICATION_ID`.
 4. **Redeploy** so the variables take effect.

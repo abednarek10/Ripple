@@ -2,6 +2,7 @@
 import { uploadPresigned as upload } from "@vercel/blob/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { QualityPicker } from "@/components/QualityPicker";
 import { TopBar } from "@/components/TopBar";
 import { api, Button, ErrorNote, Section } from "@/components/ui";
 import type { Me } from "@/lib/data";
@@ -14,7 +15,7 @@ function b64ToUint8(base64: string) {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
-export function SettingsClient({ me: initial, status, vapidKey }: { me: Me; status: Status; vapidKey: string | null }) {
+export function SettingsClient({ me: initial, status, vapidKey, quality }: { me: Me; status: Status; vapidKey: string | null; quality: string }) {
   const router = useRouter();
   const [me, setMe] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -125,12 +126,16 @@ export function SettingsClient({ me: initial, status, vapidKey }: { me: Me; stat
         {push === "unsupported" && <p className="text-[14px] text-muted">This browser can&apos;t receive push notifications.</p>}
       </Section>
 
+      <Section title="AI quality">
+        <QualityPicker initial={quality} />
+      </Section>
+
       <Section title="Connections">
         <ul className="space-y-1.5 text-[14px]">
           {(
             [
               ["claude", "Claude (analysis and drafting)", "ANTHROPIC_API_KEY"],
-              ["whisper", "Whisper (voice transcription)", "OPENAI_API_KEY"],
+              ["whisper", "Whisper transcription (optional: your iPhone transcribes for free)", "OPENAI_API_KEY"],
               ["blob", "Vercel Blob (screenshots and audio)", "Connect Blob in Vercel → Storage"],
               ["push", "Push notifications", "NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY"],
               ["cron", "Daily prompt schedule", "CRON_SECRET"],
